@@ -1,10 +1,12 @@
 name: fetch-apk
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       package:
         description: 'Android package name'
-        required: true
+        required: false
         default: 'com.microsoft.rdc.androidx'
 jobs:
   fetch:
@@ -16,6 +18,7 @@ jobs:
       - name: download
         run: |
           PKG="${{ github.event.inputs.package }}"
+          if [ -z "$PKG" ]; then PKG='com.microsoft.rdc.androidx'; fi
           echo "PKG=$PKG"
           UA='Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36'
           ok=0
@@ -40,6 +43,7 @@ jobs:
       - name: commit
         run: |
           PKG="${{ github.event.inputs.package }}"
+          if [ -z "$PKG" ]; then PKG='com.microsoft.rdc.androidx'; fi
           sz=$(stat -c%s "${PKG}.apk" 2>/dev/null || echo 0)
           h=$(head -c 2 "${PKG}.apk" 2>/dev/null | xxd -p)
           echo "size=$sz head=$h"
