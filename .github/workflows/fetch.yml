@@ -1,0 +1,47 @@
+name: fetch-apk
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: download
+        run: |
+          UA='Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36'
+          ok=0
+          for u in 'https://d.apkpure.com/b/APK/ro.andreimircius.remotefingerauth?version=latest' 'https://d.apkpure.net/b/APK/ro.andreimircius.remotefingerauth?version=latest'; do
+            code=$(curl -sSL -A "$UA" --max-time 120 -o rfu.apk -w '%{http_code}' "$u" || echo ERR)
+            echo "SRC=$u CODE=$code SIZE=$(stat -c%s rfu.apk 2>/dev/null || echo 0)"
+            if [ "$code" = "200" ] && [ "$(head -c 2 rfu.apk | xxd -p)" = "504b" ]; then ok=1; break; fi
+          done
+          if [ "$ok" != "1" ]; then
+            echo '--- fallback API ---'
+            curl -sS -A "$UA" --max-time 60 -o info.json 'https://api.pureapk.com/m/v3/cms/app_version?hl=en&package_name=ro.andreimircius.remotefingerauth' || true
+            head -c 1200 info.json || true
+            dl=$(python3 -c "import json;print(json.load(open('info.json'))['data']['download_url'])" 2>/dev/null || true)
+            echo "DL=$dl"
+            if [ -n "$dl" ]; then curl -sSL -A "$UA" --max-time 180 -o rfu.apk "$dl"; fi
+            head -c 2 rfu.apk | xxd -p
+          fi
+          ls -l rfu.apk || true
+          sha256sum rfu.apk || true
+          unzip -l rfu.apk | head -25 || true
+      - name: commit
+        run: |
+          sz=$(stat -c%s rfu.apk)
+          h=$(head -c 2 rfu.apk | xxd -p)
+          echo "size=$sz head=$h"
+          if [ "$sz" -gt 2000000 ] && [ "$h" = "504b" ]; then
+            git config user.name apk-bot
+            git config user.email apk-bot@users.noreply.github.com
+            git add -f rfu.apk
+            git commit -m 'add apk'
+            git push
+          else
+            echo 'invalid apk'; exit 1
+          fi
